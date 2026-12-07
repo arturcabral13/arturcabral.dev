@@ -172,9 +172,14 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
      left edge and width are computed from the same numbers as the .page
      container (max-width 1280px, 48px side padding, 44% first track).
      The full sidebar is spaced to fit a typical viewport height (see the
-     sizing rules below); if a shorter viewport still cannot fit it, the
-     column scrolls internally with its scrollbar hidden, so the stats,
-     resume button and socials at the bottom are always reachable and
+     sizing rules below); on a shorter viewport it cannot fit whole, so
+     it keeps its own internal scrolling (overflow-y:auto, scrollbar
+     hidden) and JS drives that scrolling in step with the page scroll:
+     the first stretch of page scroll walks the sidebar down until the
+     theme switch, resume button and socials at its bottom are fully
+     revealed, and only then can compaction begin (see the script at the
+     end of the body). It can also be scrolled directly with the pointer
+     over it. Either way the bottom items are always reachable and
      nothing is ever clipped out of reach. The sidebar stays in its full
      state while the reader works through the About section; only once
      they scroll on towards Experience does JS add .is-compact and
@@ -247,9 +252,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
    name and section nav: the tagline, stats, theme switch, resume and
    socials collapse away, the photo and name shrink, and the nav stays put
    with its scroll-spy highlighting. Short viewports tighten the full state
-   further, and if it still does not fit, the sidebar scrolls internally
-   (see the layout rules above) so the bottom items stay reachable.
-   Mobile is untouched. */
+   further, and if it still does not fit, the page scroll walks the
+   sidebar's own scrolling down to its bottom before compaction can start
+   (see the layout rules above and the script), so the bottom items are
+   always seen before anything minimises. Mobile is untouched. */
 @media(min-width:1024px){
   .hero-role{margin-top:12px}
   .hero-line{margin-top:8px}
@@ -997,36 +1003,75 @@ footer a:hover{color:var(--accent)}
   }
   setActive('about');
 
-  // Desktop sidebar compaction: the full sidebar (photo, name, tagline,
-  // stats, nav, theme switch, resume button and socials) stays in place
-  // while the reader works through the About section, so everything in it
-  // can be read and used. Only once they scroll on towards Experience does
-  // the fixed sidebar minimise to photo, name and nav (.is-compact, styled
-  // at desktop widths only). The same class goes on .page so the layout
-  // grid shrinks the sidebar track and expands the content column to fill
-  // the freed space in step with the sidebar (desktop widths only; on
-  // mobile the class has no styles). The switch-off point sits well above
-  // the switch-on point, so scrolling back up restores the full sidebar
-  // and the layout shift from the wider content column cannot make it
-  // flicker. The single page scroll drives everything.
+  // Desktop sidebar scroll sync and compaction. The sidebar is fixed and,
+  // on a laptop-height viewport, taller than the screen: its bottom items
+  // (theme switch, resume button, socials) start below the sidebar's own
+  // fold. Page scrolling used to leave the sidebar untouched and then
+  // compact it, so those items could never be seen at all. Now the page
+  // scroll drives the sidebar's own scrolling in step: each scroll delta
+  // is applied to the sidebar's scrollTop until it reaches its bottom and
+  // the theme switch, resume button and socials are fully revealed.
+  // Compaction (.is-compact, styled at desktop widths only; the same class
+  // goes on .page so the layout grid shrinks the sidebar track and expands
+  // the content column in step) cannot start until the reader has scrolled
+  // a little past that full reveal, and scrolling back up reverses the
+  // sequence: the sidebar re-expands landing on its bottom, then walks
+  // back up with the page. Scrolling the sidebar directly with the pointer
+  // over it still works too; the sync picks up from wherever it was left.
+  // When the sidebar fits the viewport whole there is nothing to reveal,
+  // so compaction instead waits until the reader scrolls on towards
+  // Experience, as before. The switch-off point sits below the switch-on
+  // point, so the layout shift from the wider content column cannot make
+  // it flicker. On mobile the sidebar is in normal flow, has no overflow
+  // to sync, and the compact class has no styles.
   var sidebar=document.querySelector('.sidebar');
   var page=document.querySelector('.page');
   var expSection=document.getElementById('experience');
   var compactOn=false;
   var enterAt=640, exitAt=360;
+  var lastY=window.scrollY;
   function measureCompactPoints(){
-    if(!expSection) return;
-    var expTop=expSection.getBoundingClientRect().top+window.scrollY;
-    enterAt=Math.max(420,expTop-window.innerHeight*0.3);
-    exitAt=Math.max(180,enterAt-280);
+    // How far the sidebar overflows its own viewport height in the full
+    // state: the amount of page scroll that just walks it to its bottom.
+    var reveal=0;
+    if(sidebar) reveal=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
+    if(reveal>0){
+      // Minimise only after the full reveal plus a little more scrolling.
+      enterAt=reveal+260;
+    }else if(expSection){
+      var expTop=expSection.getBoundingClientRect().top+window.scrollY;
+      enterAt=Math.max(420,expTop-window.innerHeight*0.3);
+    }
+    exitAt=Math.max(120,enterAt-220);
   }
   var compactQueued=false;
   function updateCompact(){
     compactQueued=false;
-    var on=compactOn ? window.scrollY>exitAt : window.scrollY>enterAt;
+    var y=window.scrollY;
+    var dy=y-lastY;
+    lastY=y;
+    var on=compactOn ? y>exitAt : y>enterAt;
+    var turnedOff=compactOn&&!on;
     compactOn=on;
     if(sidebar) sidebar.classList.toggle('is-compact', on);
     if(page) page.classList.toggle('is-compact', on);
+    if(sidebar&&!on){
+      var ms=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
+      if(ms>0){
+        // Just re-expanded: land on the bottom, where the sidebar was
+        // when it minimised, then follow the page scroll from there.
+        var base=turnedOff?ms:sidebar.scrollTop;
+        var t=Math.max(0,Math.min(ms,base+dy));
+        if(t!==sidebar.scrollTop) sidebar.scrollTop=t;
+        if(turnedOff){
+          // Re-expansion animates the sections' max-height, so the true
+          // bottom only exists once it settles; land on it again then.
+          setTimeout(function(){
+            if(!compactOn&&sidebar) sidebar.scrollTop=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
+          },460);
+        }
+      }
+    }
   }
   function remeasureCompact(){
     // Measure in the full layout: temporarily drop the compact state so
