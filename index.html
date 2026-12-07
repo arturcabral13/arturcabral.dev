@@ -171,16 +171,19 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
      and the empty first track reserves exactly the sidebar's space: its
      left edge and width are computed from the same numbers as the .page
      container (max-width 1280px, 48px side padding, 44% first track).
-     The full sidebar is spaced to fit a typical viewport height (see the
-     sizing rules below); on a shorter viewport it cannot fit whole, so
-     it keeps its own internal scrolling (overflow-y:auto, scrollbar
-     hidden) and JS drives that scrolling in step with the page scroll:
-     the first stretch of page scroll walks the sidebar down until the
-     theme switch, resume button and socials at its bottom are fully
-     revealed, and only then can compaction begin (see the script at the
-     end of the body). It can also be scrolled directly with the pointer
-     over it. Either way the bottom items are always reachable and
-     nothing is ever clipped out of reach. The sidebar stays in its full
+     The sidebar now holds only the top block (photo, name, tagline,
+     stats, section nav), sized with the tightening steps below to fit a
+     laptop-height viewport whole. The bottom block (theme switch, resume
+     button, socials) no longer lives in the sidebar at all: it is the
+     separate .sidebar-dock below, fixed to the bottom of the same
+     column, so those controls are on screen at every desktop viewport
+     height with no scrolling of any kind needed to reach them. That
+     replaces the earlier approach of driving the sidebar's own internal
+     scrolling from the page scroll, which never reliably revealed them
+     on shorter laptop screens. As a last resort on a very short
+     viewport the sidebar keeps its own internal scrolling (overflow-y:
+     auto, scrollbar hidden) and enough bottom padding to scroll its
+     last nav item clear of the dock. The sidebar stays in its full
      state while the reader works through the About section; only once
      they scroll on towards Experience does JS add .is-compact and
      minimise it to photo, name and the section nav (see the compaction
@@ -188,14 +191,25 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
      no background of its own: it sits on the same uniform page
      background as the content, so the page reads as one continuous
      surface, not two panels. */
-  .sidebar{position:fixed;top:0;left:max(48px,calc((100vw - 1280px)/2 + 48px));width:calc((min(100vw,1280px) - 96px)*.44);height:100vh;height:100dvh;padding:30px 8px 22px 0;display:flex;flex-direction:column;justify-content:flex-start;background:transparent;z-index:30;transition:width .45s ease;overflow-y:auto;scrollbar-width:none}
+  .sidebar{position:fixed;top:0;left:max(48px,calc((100vw - 1280px)/2 + 48px));width:calc((min(100vw,1280px) - 96px)*.44);height:100vh;height:100dvh;padding:30px 8px 208px 0;display:flex;flex-direction:column;justify-content:flex-start;background:transparent;z-index:30;transition:width .45s ease;overflow-y:auto;scrollbar-width:none}
   .sidebar::-webkit-scrollbar{display:none}
   main{grid-column:2}
+  /* The dock: the sidebar's bottom block as its own fixed element,
+     pinned to the bottom of the sidebar column with the same left edge
+     and width, on the plain page background. It is always visible in the
+     full state and fades out only when the sidebar compacts (JS puts
+     .is-compact on .page as well as on the sidebar). Its height (theme
+     label and switch, resume button, socials, about 190px with padding)
+     is what the sidebar's 208px bottom padding above clears. */
+  .sidebar-dock{position:fixed;left:max(48px,calc((100vw - 1280px)/2 + 48px));bottom:0;width:calc((min(100vw,1280px) - 96px)*.44);padding:16px 8px 20px 0;margin-top:0;background:var(--bg);z-index:31;transition:width .45s ease,opacity .3s ease,visibility 0s}
+  .page.is-compact .sidebar-dock,.page:has(> .sidebar.is-compact) .sidebar-dock{opacity:0;visibility:hidden;pointer-events:none;transition:width .45s ease,opacity .3s ease,visibility 0s linear .3s}
 }
 @media print{
-  /* In print the sidebar rejoins the grid flow and prints once, in place,
-     at its full width, and the content keeps its original track. */
+  /* In print the sidebar and dock rejoin the grid flow and print once,
+     in place, in the left column at its full width, and the content
+     keeps its original track. */
   .sidebar{position:static;width:auto;height:auto;overflow:visible}
+  .sidebar-dock{position:static;width:auto;grid-column:1;padding:0;background:transparent}
   .page.is-compact{grid-template-columns:44% 56%}
 }
 .hero-photo{width:96px;height:96px;border-radius:50%;object-fit:cover;border:2px solid var(--photo-ring);margin-bottom:24px;display:block}
@@ -226,8 +240,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .nav-link.active .nav-text{color:var(--accent)}
 @media(max-width:1023px){.main-nav{display:none}}
 
-.sidebar-bottom{margin-top:40px}
-@media(min-width:1024px){.sidebar-bottom{margin-top:24px}}
+.sidebar-dock{margin-top:40px}
 .theme-label{display:block;font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2);margin-bottom:8px}
 .theme-switch{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:22px}
 .theme-switch button{background:transparent;border:0;border-right:1px solid var(--line);color:var(--muted);font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.05em;padding:7px 10px;cursor:pointer;transition:background .15s ease,color .15s ease}
@@ -244,18 +257,20 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .text-links a{color:var(--muted);font-weight:500;border-bottom:1px solid transparent}
 .text-links a:hover{color:var(--accent)}
 
-/* Desktop sidebar sizing and scroll compaction. The full sidebar is spaced
-   tightly so it fits a typical viewport height whole: photo, name, tagline,
-   stats, section nav, theme switch, resume button and socials all visible
-   without scrolling. Only once the reader scrolls past the About section
-   does JS add .is-compact and the fixed sidebar minimises to the photo,
-   name and section nav: the tagline, stats, theme switch, resume and
-   socials collapse away, the photo and name shrink, and the nav stays put
-   with its scroll-spy highlighting. Short viewports tighten the full state
-   further, and if it still does not fit, the page scroll walks the
-   sidebar's own scrolling down to its bottom before compaction can start
-   (see the layout rules above and the script), so the bottom items are
-   always seen before anything minimises. Mobile is untouched. */
+/* Desktop sidebar sizing and scroll compaction. The sidebar's top block
+   is spaced tightly so it fits a typical laptop viewport height whole:
+   photo, name, tagline, stats and section nav all visible without
+   scrolling. The theme switch, resume button and socials are not in the
+   sidebar: they sit in the fixed .sidebar-dock pinned to the bottom of
+   the column (see the layout rules above), so they are always on screen
+   regardless of viewport height. Only once the reader scrolls past the
+   About section does JS add .is-compact and the fixed sidebar minimises
+   to the photo, name and section nav: the tagline and stats collapse
+   away, the photo and name shrink, the dock fades out, and the nav stays
+   put with its scroll-spy highlighting. Short viewports tighten the full
+   state further; if it still does not fit, the sidebar scrolls
+   internally as a fallback, with bottom padding that clears the dock.
+   Mobile is untouched: there the sidebar and dock are in normal flow. */
 @media(min-width:1024px){
   .hero-role{margin-top:12px}
   .hero-line{margin-top:8px}
@@ -265,17 +280,16 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
   .theme-switch{margin-bottom:12px}
   .socials{margin-top:14px}
   .text-links{margin-top:12px}
-  .sidebar-bottom br{display:none}
+  .sidebar-dock br{display:none}
 
   .hero-photo,.hero-name{transition:width .35s ease,height .35s ease,margin .35s ease,font-size .35s ease}
   .hero-role{max-height:64px;transition:opacity .3s ease,max-height .35s ease,margin .35s ease,visibility 0s}
-  .hero-line,.hero-stats,.sidebar-bottom{overflow:hidden;transition:opacity .3s ease,max-height .4s ease,margin .4s ease,padding .4s ease,visibility 0s}
+  .hero-line,.hero-stats{overflow:hidden;transition:opacity .3s ease,max-height .4s ease,margin .4s ease,padding .4s ease,visibility 0s}
   /* Cap sits above the paragraph's full height (six wrapped lines at
      .98rem/1.6 ≈ 151px) so the last line is never clipped; the cap only
      exists to give the compaction transition an endpoint. */
   .hero-line{max-height:200px}
   .hero-stats{max-height:150px}
-  .sidebar-bottom{max-height:360px}
 
   /* Compact width: 264px is exactly the first grid track .page switches
      to in .is-compact (see the layout rules above), so the fixed sidebar
@@ -285,25 +299,39 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
   .sidebar.is-compact{padding-top:28px;width:264px}
   .sidebar.is-compact .hero-photo{width:52px;height:52px;margin-bottom:12px}
   .sidebar.is-compact .hero-name{font-size:1.55rem}
-  .sidebar.is-compact .hero-role,.sidebar.is-compact .hero-line,.sidebar.is-compact .hero-stats,.sidebar.is-compact .sidebar-bottom{opacity:0;max-height:0;margin-top:0;visibility:hidden;pointer-events:none;transition:opacity .3s ease,max-height .4s ease,margin .4s ease,padding .4s ease,visibility 0s linear .38s}
+  .sidebar.is-compact .hero-role,.sidebar.is-compact .hero-line,.sidebar.is-compact .hero-stats{opacity:0;max-height:0;margin-top:0;visibility:hidden;pointer-events:none;transition:opacity .3s ease,max-height .4s ease,margin .4s ease,padding .4s ease,visibility 0s linear .38s}
   .sidebar.is-compact .hero-role{min-height:0}
   .sidebar.is-compact .hero-stats{padding-top:0;border-top-color:transparent}
   .sidebar.is-compact .main-nav{margin-top:22px}
 }
 @media(min-width:1024px) and (max-height:860px){
-  .sidebar{padding-top:26px;padding-bottom:20px}
+  .sidebar{padding-top:26px}
   .hero-photo{width:62px;height:62px;margin-bottom:12px}
   .hero-name{font-size:2.3rem}
   .hero-role{margin-top:10px}
   .hero-stats{margin-top:14px;padding-top:12px}
   .main-nav{margin-top:18px}
   .nav-link{padding:5px 0}
-  .sidebar-bottom{margin-top:20px}
 }
-@media(min-width:1024px) and (max-height:720px){
-  /* Very short viewports: the stats stay visible; if the full sidebar
-     still does not fit, it scrolls internally instead of hiding them. */
-  .hero-line{font-size:.93rem}
+@media(min-width:1024px) and (max-height:840px){
+  /* Short laptop viewports: tighten the top block and the dock further
+     so the whole sidebar, dock included, still fits the screen whole
+     and the dock never covers the last nav items. Below this the
+     sidebar's internal scrolling is the fallback, with its bottom
+     padding clearing the dock. */
+  .sidebar{padding-top:22px}
+  .hero-photo{width:48px;height:48px;margin-bottom:10px}
+  .hero-name{font-size:1.9rem}
+  .hero-role{margin-top:8px}
+  .hero-line{font-size:.92rem;line-height:1.55;margin-top:6px}
+  .hero-stats{margin-top:12px;padding-top:10px}
+  .stat-num{font-size:1.25rem}
+  .stat-label{font-size:.7rem;margin-top:5px}
+  .main-nav{margin-top:16px}
+  .nav-link{padding:4px 0}
+  .sidebar-dock{padding-top:12px;padding-bottom:16px}
+  .theme-switch{margin-bottom:10px}
+  .socials{margin-top:12px}
 }
 
 /* Main content */
@@ -511,7 +539,8 @@ footer a:hover{color:var(--accent)}
         </ul>
       </nav>
     </div>
-    <div class="sidebar-bottom">
+  </header>
+  <div class="sidebar-dock">
       <span class="theme-label" id="theme-label">Theme</span>
       <div class="theme-switch" role="group" aria-labelledby="theme-label">
         <button type="button" class="theme-btn" data-set-theme="system" aria-pressed="false">SYSTEM</button>
@@ -541,8 +570,7 @@ footer a:hover{color:var(--accent)}
           </a>
         </li>
       </ul>
-    </div>
-  </header>
+  </div>
 
   <main>
     <section id="about" aria-label="About">
@@ -1003,42 +1031,27 @@ footer a:hover{color:var(--accent)}
   }
   setActive('about');
 
-  // Desktop sidebar scroll sync and compaction. The sidebar is fixed and,
-  // on a laptop-height viewport, taller than the screen: its bottom items
-  // (theme switch, resume button, socials) start below the sidebar's own
-  // fold. Page scrolling used to leave the sidebar untouched and then
-  // compact it, so those items could never be seen at all. Now the page
-  // scroll drives the sidebar's own scrolling in step: each scroll delta
-  // is applied to the sidebar's scrollTop until it reaches its bottom and
-  // the theme switch, resume button and socials are fully revealed.
-  // Compaction (.is-compact, styled at desktop widths only; the same class
-  // goes on .page so the layout grid shrinks the sidebar track and expands
-  // the content column in step) cannot start until the reader has scrolled
-  // a little past that full reveal, and scrolling back up reverses the
-  // sequence: the sidebar re-expands landing on its bottom, then walks
-  // back up with the page. Scrolling the sidebar directly with the pointer
-  // over it still works too; the sync picks up from wherever it was left.
-  // When the sidebar fits the viewport whole there is nothing to reveal,
-  // so compaction instead waits until the reader scrolls on towards
-  // Experience, as before. The switch-off point sits below the switch-on
-  // point, so the layout shift from the wider content column cannot make
-  // it flicker. On mobile the sidebar is in normal flow, has no overflow
-  // to sync, and the compact class has no styles.
+  // Desktop sidebar compaction. The sidebar's bottom block (theme switch,
+  // resume button, socials) is a separate fixed dock pinned to the bottom
+  // of the sidebar column (see the CSS), so at desktop widths it is always
+  // on screen no matter how short the viewport is; no scrolling of any
+  // kind is needed to reach it, and this script no longer touches the
+  // sidebar's own scrolling at all. Compaction is the only scroll-driven
+  // behaviour left: once the reader scrolls on towards Experience, JS
+  // adds .is-compact to the sidebar and .page, the sidebar minimises to
+  // photo, name and section nav, the dock fades out, and the layout grid
+  // shrinks the sidebar track so the content column grows into the freed
+  // space. Scrolling back up reverses it. The switch-off point sits below
+  // the switch-on point, so the layout shift from the wider content
+  // column cannot make it flicker. On mobile the sidebar and dock are in
+  // normal flow and the compact class has no styles.
   var sidebar=document.querySelector('.sidebar');
   var page=document.querySelector('.page');
   var expSection=document.getElementById('experience');
   var compactOn=false;
   var enterAt=640, exitAt=360;
-  var lastY=window.scrollY;
   function measureCompactPoints(){
-    // How far the sidebar overflows its own viewport height in the full
-    // state: the amount of page scroll that just walks it to its bottom.
-    var reveal=0;
-    if(sidebar) reveal=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
-    if(reveal>0){
-      // Minimise only after the full reveal plus a little more scrolling.
-      enterAt=reveal+260;
-    }else if(expSection){
+    if(expSection){
       var expTop=expSection.getBoundingClientRect().top+window.scrollY;
       enterAt=Math.max(420,expTop-window.innerHeight*0.3);
     }
@@ -1048,30 +1061,10 @@ footer a:hover{color:var(--accent)}
   function updateCompact(){
     compactQueued=false;
     var y=window.scrollY;
-    var dy=y-lastY;
-    lastY=y;
     var on=compactOn ? y>exitAt : y>enterAt;
-    var turnedOff=compactOn&&!on;
     compactOn=on;
     if(sidebar) sidebar.classList.toggle('is-compact', on);
     if(page) page.classList.toggle('is-compact', on);
-    if(sidebar&&!on){
-      var ms=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
-      if(ms>0){
-        // Just re-expanded: land on the bottom, where the sidebar was
-        // when it minimised, then follow the page scroll from there.
-        var base=turnedOff?ms:sidebar.scrollTop;
-        var t=Math.max(0,Math.min(ms,base+dy));
-        if(t!==sidebar.scrollTop) sidebar.scrollTop=t;
-        if(turnedOff){
-          // Re-expansion animates the sections' max-height, so the true
-          // bottom only exists once it settles; land on it again then.
-          setTimeout(function(){
-            if(!compactOn&&sidebar) sidebar.scrollTop=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
-          },460);
-        }
-      }
-    }
   }
   function remeasureCompact(){
     // Measure in the full layout: temporarily drop the compact state so
